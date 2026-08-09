@@ -77,10 +77,14 @@ function resolveInstallBoundary(targetRoot) {
   return fs.realpathSync(requestedRoot);
 }
 
+function escapesInstallBoundary(relativePath) {
+  return relativePath === '' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath);
+}
+
 function runtimeDestinationPath(targetRoot, runtimePath) {
   const destination = path.resolve(targetRoot, runtimePath);
   const relative = path.relative(targetRoot, destination);
-  if (relative === '' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+  if (escapesInstallBoundary(relative)) {
     throw new Error(`Consumer runtime destination ${destination} escapes install boundary ${targetRoot}. Restore the packaged runtime manifest.`);
   }
   return destination;
