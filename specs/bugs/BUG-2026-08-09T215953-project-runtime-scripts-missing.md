@@ -1,7 +1,7 @@
 ---
 id: BUG-2026-08-09T215953
 title: Local setup omits project runtime scripts
-status: open
+status: fixed
 severity: medium
 scope: installer
 reported_at: 2026-08-09T21:59:53Z
@@ -152,4 +152,4 @@ bash scripts/run-story-verify.sh
 
 ## Implementation status
 
-Investigation complete. No production code changed during root-cause analysis.
+Fixed. Local setup now invokes a dependency-closed, missing-only consumer runtime installer once before per-tool installation. The runtime manifest validates its sources, preserves destination modes, reports deterministic conflicts, and is covered by clean-consumer and packed-artifact tests.

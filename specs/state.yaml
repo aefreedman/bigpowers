@@ -5,8 +5,8 @@ bug_id: BUG-2026-08-09T215953
 bigpowers_version: 2.87.5
 bug_cycle: null
 handoff:
-  next_skill: develop-tdd
-  context: 'BUG-2026-08-09T215953 investigated: local setup installs tool adapters but omits the dependency-closed project workflow runtime even though npm ships it. Implement the approved missing-only runtime manifest with clean-consumer and packed-package tests.'
+  next_skill: verify-work
+  context: 'BUG-2026-08-09T215953 fixed: local setup installs the dependency-closed, missing-only project workflow runtime once; focused clean-consumer and packed-artifact tests pass. Complete remaining verification gates.'
   epic: null
 epic_cycle: null
 metrics:
