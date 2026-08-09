@@ -489,7 +489,7 @@ bugs:
     title: "Interactive menu Uninstall reports success while leaving symlinks in place"
     file: bugs/BUG-2026-08-07-interactive-uninstall-silent-noop.md
   - id: BUG-2026-08-09T215953-project-runtime-scripts-missing
-    status: open
+    status: fixed
     severity: medium
     scope: installer
     title: "Local setup omits project runtime scripts"
