@@ -1,14 +1,12 @@
-active_flow: null
+active_flow: fix_bug
 active_epic: 'null'
 active_story: null
-bug_id: null
+bug_id: BUG-2026-08-09T215953
 bigpowers_version: 2.87.5
 bug_cycle: null
 handoff:
-  next_skill: 'null'
-  context: 'BUG-2026-08-07-gemini-hooks-missing-npm-package RESOLVED — merged as ae174aae (PR #111); fix
-    ships in next release (2.87.5). .npmignore no longer strips .gemini/.cursor; tarball carries Gemini
-    hooks; regression check in test-install-helpers.js.'
+  next_skill: develop-tdd
+  context: 'BUG-2026-08-09T215953 investigated: local setup installs tool adapters but omits the dependency-closed project workflow runtime even though npm ships it. Implement the approved missing-only runtime manifest with clean-consumer and packed-package tests.'
   epic: null
 epic_cycle: null
 metrics:
@@ -36,4 +34,4 @@ release:
   last_tag: v2.87.2
   last_publish: '2026-08-05T16:28:27Z'
 git:
-  branch: main
+  branch: fix/project-runtime-script-install
