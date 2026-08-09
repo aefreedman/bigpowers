@@ -9,7 +9,7 @@ const CONSUMER_RUNTIME_MANIFEST = Object.freeze([
   { entry: 'scripts/validate-specs-yaml.sh', dependencies: ['scripts/lib/python-env.sh'] },
   {
     entry: 'scripts/check-blind-spots.sh',
-    dependencies: ['scripts/lib/python-env.sh', 'scripts/lib/skill-common.sh', 'scripts/lib/blind-spots.py'],
+    dependencies: ['scripts/lib/python-env.sh', 'scripts/lib/blind-spots.py'],
   },
   { entry: 'scripts/lib/completeness-critic.sh', dependencies: [] },
   { entry: 'scripts/wait-for-ci.sh', dependencies: [] },
@@ -27,40 +27,121 @@ function runtimeSourcePath(repoRoot, runtimePath) {
   return path.join(repoRoot, runtimePath);
 }
 
+function lstatOrNull(filePath) {
+  try {
+    return fs.lstatSync(filePath);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+function nodeType(stat) {
+  if (stat.isSymbolicLink()) return 'symbolic link';
+  if (stat.isDirectory()) return 'directory';
+  if (stat.isFile()) return 'regular file';
+  return 'special filesystem node';
+}
+
 function validateConsumerRuntimeSources(repoRoot) {
-  const missing = CONSUMER_RUNTIME_FILES.filter((runtimePath) => {
-    try {
-      return !fs.statSync(runtimeSourcePath(repoRoot, runtimePath)).isFile();
-    } catch {
-      return true;
+  const missing = [];
+  for (const runtimePath of CONSUMER_RUNTIME_FILES) {
+    const source = runtimeSourcePath(repoRoot, runtimePath);
+    const stat = lstatOrNull(source);
+    if (!stat) {
+      missing.push(runtimePath);
+      continue;
     }
-  });
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new Error(
+        `Consumer runtime source ${source} is a ${nodeType(stat)}. Restore a regular packaged file before running local setup.`
+      );
+    }
+  }
   if (missing.length > 0) {
     throw new Error(`Consumer runtime sources missing: ${missing.join(', ')}. Restore the packaged runtime files.`);
   }
 }
 
-function copyMissingRuntimeFile(repoRoot, targetRoot, runtimePath) {
-  const source = runtimeSourcePath(repoRoot, runtimePath);
-  const destination = path.join(targetRoot, runtimePath);
-  if (fs.existsSync(destination)) return { runtimePath, status: 'skipped' };
-  fs.mkdirSync(path.dirname(destination), { recursive: true });
-  fs.copyFileSync(source, destination);
+function resolveInstallBoundary(targetRoot) {
+  const requestedRoot = path.resolve(targetRoot);
+  const stat = lstatOrNull(requestedRoot);
+  if (!stat) {
+    throw new Error(`Consumer runtime target root ${requestedRoot} does not exist. Run local setup from an existing project directory.`);
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(
+      `Consumer runtime target root ${requestedRoot} is a ${nodeType(stat)}. Use a real project directory as the local setup target.`
+    );
+  }
+  return fs.realpathSync(requestedRoot);
+}
+
+function runtimeDestinationPath(targetRoot, runtimePath) {
+  const destination = path.resolve(targetRoot, runtimePath);
+  const relative = path.relative(targetRoot, destination);
+  if (relative === '' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error(`Consumer runtime destination ${destination} escapes install boundary ${targetRoot}. Restore the packaged runtime manifest.`);
+  }
+  return destination;
+}
+
+function assertRealExistingParents(targetRoot, destination) {
+  let parent = path.dirname(destination);
+  const parents = [];
+  while (parent !== targetRoot) {
+    parents.push(parent);
+    parent = path.dirname(parent);
+  }
+  parents.push(targetRoot);
+  for (const current of parents.reverse()) {
+    const stat = lstatOrNull(current);
+    if (!stat) continue;
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error(
+        `Consumer runtime parent ${current} is a ${nodeType(stat)}. Replace the symlink with a real directory inside ${targetRoot}.`
+      );
+    }
+  }
+}
+
+function preflightRuntimeInstall(repoRoot, targetRoot) {
+  validateConsumerRuntimeSources(repoRoot);
+  const boundary = resolveInstallBoundary(targetRoot);
+  return CONSUMER_RUNTIME_FILES.map((runtimePath) => {
+    const source = runtimeSourcePath(repoRoot, runtimePath);
+    const destination = runtimeDestinationPath(boundary, runtimePath);
+    assertRealExistingParents(boundary, destination);
+    const existing = lstatOrNull(destination);
+    return { runtimePath, source, destination, existing };
+  });
+}
+
+function copyPreflightedRuntimeFile(copy) {
+  fs.mkdirSync(path.dirname(copy.destination), { recursive: true });
+  if (lstatOrNull(copy.destination)) return { runtimePath: copy.runtimePath, status: 'skipped', type: nodeType(lstatOrNull(copy.destination)) };
+  fs.copyFileSync(copy.source, copy.destination);
   try {
-    fs.chmodSync(destination, fs.statSync(source).mode & 0o777);
+    fs.chmodSync(copy.destination, fs.lstatSync(copy.source).mode & 0o777);
   } catch {}
-  return { runtimePath, status: 'installed' };
+  return { runtimePath: copy.runtimePath, status: 'installed' };
 }
 
 function installConsumerRuntime(repoRoot, targetRoot = process.cwd()) {
-  validateConsumerRuntimeSources(repoRoot);
-  return CONSUMER_RUNTIME_FILES.reduce(
-    (result, runtimePath) => {
-      const copy = copyMissingRuntimeFile(repoRoot, targetRoot, runtimePath);
-      result[copy.status].push(copy.runtimePath);
+  const preflight = preflightRuntimeInstall(repoRoot, targetRoot);
+  return preflight.reduce(
+    (result, copy) => {
+      if (copy.existing) {
+        result.skipped.push(copy.runtimePath);
+        result.skippedDetails.push(`${copy.runtimePath} (${nodeType(copy.existing)}, unchanged)`);
+        return result;
+      }
+      const outcome = copyPreflightedRuntimeFile(copy);
+      result[outcome.status].push(outcome.runtimePath);
+      if (outcome.status === 'skipped') result.skippedDetails.push(`${outcome.runtimePath} (${outcome.type}, unchanged)`);
       return result;
     },
-    { installed: [], skipped: [] }
+    { installed: [], skipped: [], skippedDetails: [] }
   );
 }
 

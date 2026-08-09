@@ -24,17 +24,18 @@ resolve_python() {
     return 1
   fi
 
-  # Verify PyYAML is available
+  # Fall back to PATH python3 if the project virtualenv lacks PyYAML.
+  if ! "$PYTHON" -c "import yaml" 2>/dev/null \
+    && [ "$PYTHON" = "$venv_python" ] \
+    && command -v python3 >/dev/null 2>&1 \
+    && python3 -c "import yaml" 2>/dev/null; then
+    PYTHON="python3"
+    echo "python-env: Fallback to PATH python3 (has PyYAML)" >&2
+  fi
+
   if ! "$PYTHON" -c "import yaml" 2>/dev/null; then
     echo "python-env: WARN — $PYTHON lacks PyYAML" >&2
-    echo "  Run: pip install -r requirements.txt" >&2
-    # Fall back to PATH python3 if .venv one doesn't work
-    if [ "$PYTHON" = "$venv_python" ] && command -v python3 >/dev/null 2>&1; then
-      if python3 -c "import yaml" 2>/dev/null; then
-        PYTHON="python3"
-        echo "python-env: Fallback to PATH python3 (has PyYAML)" >&2
-      fi
-    fi
+    echo "  Run: $PYTHON -m pip install 'PyYAML>=6.0'" >&2
   fi
 
   export PYTHON

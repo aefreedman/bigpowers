@@ -15,8 +15,8 @@
 const { execSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { installConsumerRuntime } = require('../scripts/lib/consumer-runtime');
-const { installGlobal, installLocal, uninstallTool, detectExistingInstall } = require('../scripts/lib/install-helpers');
+const { uninstallTool, detectExistingInstall } = require('../scripts/lib/install-helpers');
+const { orchestrateToolInstalls } = require('../scripts/lib/setup-orchestration');
 
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const pkg = require(path.join(ROOT, 'package.json'));
@@ -286,38 +286,28 @@ async function main() {
     console.error(err.message);
     process.exit(1);
   }
-  let runtimeResult = null;
-  if (installMode === 'local') {
-    s.message('Installing project workflow runtime...');
-    try {
-      runtimeResult = installConsumerRuntime(ROOT, process.cwd());
-    } catch (err) {
-      s.stop('Runtime installation failed.', 1);
-      console.error(err.message);
-      process.exit(1);
-    }
+  s.message(installMode === 'local' ? 'Installing project workflow runtime...' : 'Installing to selected tools...');
+  let installation;
+  try {
+    installation = orchestrateToolInstalls({
+      installMode,
+      selectedTools: selectedTools.map((toolId) => TOOLS.find((tool) => tool.id === toolId)),
+      repoRoot: ROOT,
+      consumerRoot: process.cwd(),
+      beforeTool: (tool) => s.message(`Installing ${tool.name}...`),
+    });
+  } catch (err) {
+    s.stop('Runtime installation failed.', 1);
+    console.error(err.message);
+    process.exit(1);
   }
-  s.message('Installing to selected tools...');
-
-  const results = [];
-  for (const toolId of selectedTools) {
-    const tool = TOOLS.find((t) => t.id === toolId);
-    const p = installMode === 'global' ? tool.globalPath : tool.localPath;
-
-    s.message(`Installing ${tool.name}...`);
-    await sleep(300);
-
-    try {
-      if (installMode === 'global') {
-        installGlobal(tool, ROOT);
-      } else {
-        installLocal(tool, ROOT, { installRuntime: false });
-      }
-      results.push({ name: tool.name, path: p, ok: true });
-    } catch (err) {
-      results.push({ name: tool.name, path: p, ok: false, error: err.message });
-    }
-  }
+  const runtimeResult = installation.runtimeResult;
+  const results = installation.results.map((result) => ({
+    name: result.tool.name,
+    path: installMode === 'global' ? result.tool.globalPath : result.tool.localPath,
+    ok: result.ok,
+    error: result.error,
+  }));
 
   s.stop('Installation complete.');
 
@@ -326,7 +316,7 @@ async function main() {
   if (runtimeResult) {
     console.log(`  ${c.green('✓')} Project workflow runtime — ${c.dim(`${runtimeResult.installed.length} installed`)}`);
     if (runtimeResult.skipped.length > 0) {
-      console.log(`  ${c.dim(`Skipped existing runtime files: ${runtimeResult.skipped.join(', ')}`)}`);
+      console.log(`  ${c.dim(`Skipped existing runtime files: ${runtimeResult.skippedDetails.join(', ')}`)}`);
     }
   }
   for (const r of results) {
@@ -352,7 +342,11 @@ async function main() {
 }
 
 // ── Run ──────────────────────────────────────────────────────────────────────
-main().catch((err) => {
-  console.error(`${c.red('Error:')} ${err.message}`);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(`${c.red('Error:')} ${err.message}`);
+    process.exit(1);
+  });
+}
+
+module.exports = { main };
