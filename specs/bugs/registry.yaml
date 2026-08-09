@@ -494,3 +494,9 @@ bugs:
     scope: installer
     title: "Local setup omits project runtime scripts"
     file: bugs/BUG-2026-08-09T215953-project-runtime-scripts-missing.md
+  - id: BUG-2026-08-10-install-helpers-home-env-windows
+    status: open
+    severity: medium
+    scope: installer-test
+    title: "Windows install-helpers test uses HOME but installer resolves USERPROFILE"
+    file: bugs/BUG-2026-08-10-install-helpers-home-env-windows.md
