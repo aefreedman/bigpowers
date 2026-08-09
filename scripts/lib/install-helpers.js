@@ -17,8 +17,13 @@
 // install-helpers.js — symlink helpers for bigpowers setup
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { installConsumerRuntime } = require('./consumer-runtime');
+
+function resolveHomeDirectory(homeDirectory) {
+  return homeDirectory === undefined ? os.homedir() : homeDirectory;
+}
 
 function linkSkills(skillsDir, targetDir) {
   for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
@@ -93,8 +98,8 @@ function linkHook(src, dst) {
 
 // ── Install per tool ─────────────────────────────────────────────────────────
 
-function installGlobal(tool, repoRoot) {
-  const homeDir = require('os').homedir();
+function installGlobal(tool, repoRoot, homeDirectory) {
+  const homeDir = resolveHomeDirectory(homeDirectory);
   const skillsDir = path.join(repoRoot, 'skills');
 
   switch (tool.id) {
@@ -405,8 +410,8 @@ function installLocal(tool, repoRoot, options = {}) {
 
 // ── Uninstall per tool ───────────────────────────────────────────────────────
 
-function uninstallTool(toolId, repoRoot) {
-  const homeDir = require('os').homedir();
+function uninstallTool(toolId, repoRoot, homeDirectory) {
+  const homeDir = resolveHomeDirectory(homeDirectory);
   // installLocal() resolves its own targets from process.cwd() at call time
   // (bin/setup.js never passes a mode/cwd into uninstallTool), so the
   // interactive Uninstall menu — which offers no global/local choice — must
@@ -663,8 +668,8 @@ function removeManagedFile(p) {
   return false;
 }
 
-function detectExistingInstall() {
-  const homeDir = require('os').homedir();
+function detectExistingInstall(homeDirectory) {
+  const homeDir = resolveHomeDirectory(homeDirectory);
   const marker = path.join(homeDir, '.claude', 'skills', 'survey-context');
   try {
     const stat = fs.lstatSync(marker);
@@ -679,6 +684,7 @@ module.exports = {
   linkDir,
   linkFile,
   linkHook,
+  resolveHomeDirectory,
   installGlobal,
   installLocal,
   uninstallTool,
