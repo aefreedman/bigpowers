@@ -18,6 +18,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { installConsumerRuntime } = require('./consumer-runtime');
 
 function linkSkills(skillsDir, targetDir) {
   for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
@@ -320,9 +321,10 @@ function installGlobal(tool, repoRoot) {
   }
 }
 
-function installLocal(tool, repoRoot) {
+function installLocal(tool, repoRoot, options = {}) {
   const skillsDir = path.join(repoRoot, 'skills');
   const cwd = process.cwd();
+  const runtime = options.installRuntime === false ? null : installConsumerRuntime(repoRoot, cwd);
 
   switch (tool.id) {
     case 'claude': {
@@ -398,6 +400,7 @@ function installLocal(tool, repoRoot) {
       break;
     }
   }
+  return runtime;
 }
 
 // ── Uninstall per tool ───────────────────────────────────────────────────────

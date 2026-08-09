@@ -15,6 +15,7 @@
 const { execSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { installConsumerRuntime } = require('../scripts/lib/consumer-runtime');
 const { installGlobal, installLocal, uninstallTool, detectExistingInstall } = require('../scripts/lib/install-helpers');
 
 const ROOT = path.resolve(path.dirname(__filename), '..');
@@ -285,6 +286,17 @@ async function main() {
     console.error(err.message);
     process.exit(1);
   }
+  let runtimeResult = null;
+  if (installMode === 'local') {
+    s.message('Installing project workflow runtime...');
+    try {
+      runtimeResult = installConsumerRuntime(ROOT, process.cwd());
+    } catch (err) {
+      s.stop('Runtime installation failed.', 1);
+      console.error(err.message);
+      process.exit(1);
+    }
+  }
   s.message('Installing to selected tools...');
 
   const results = [];
@@ -299,7 +311,7 @@ async function main() {
       if (installMode === 'global') {
         installGlobal(tool, ROOT);
       } else {
-        installLocal(tool, ROOT);
+        installLocal(tool, ROOT, { installRuntime: false });
       }
       results.push({ name: tool.name, path: p, ok: true });
     } catch (err) {
@@ -311,6 +323,12 @@ async function main() {
 
   // ── Step 5: Results ────────────────────────────────────────────────────
   console.log('');
+  if (runtimeResult) {
+    console.log(`  ${c.green('✓')} Project workflow runtime — ${c.dim(`${runtimeResult.installed.length} installed`)}`);
+    if (runtimeResult.skipped.length > 0) {
+      console.log(`  ${c.dim(`Skipped existing runtime files: ${runtimeResult.skipped.join(', ')}`)}`);
+    }
+  }
   for (const r of results) {
     const icon = r.ok ? c.green('✓') : c.red('✗');
     const detail = r.ok ? c.dim(r.path) : c.red(r.error);
