@@ -11,7 +11,6 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const runtimeModulePath = path.join(ROOT, 'scripts', 'lib', 'consumer-runtime.js');
 const { CONSUMER_RUNTIME_FILES, installConsumerRuntime, validateConsumerRuntimeSources } = require(runtimeModulePath);
-
 function withConsumerProject(run) {
   const consumer = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-runtime-consumer-'));
   const previousCwd = process.cwd();
@@ -23,7 +22,6 @@ function withConsumerProject(run) {
     fs.rmSync(consumer, { recursive: true, force: true });
   }
 }
-
 function assertRuntimeFiles(consumer, sourceRoot, runtimePaths) {
   for (const runtimePath of runtimePaths) {
     const installed = path.join(consumer, runtimePath);
@@ -33,7 +31,6 @@ function assertRuntimeFiles(consumer, sourceRoot, runtimePaths) {
     assert.strictEqual(fs.statSync(installed).mode & 0o777, fs.statSync(source).mode & 0o777, `mode: ${runtimePath}`);
   }
 }
-
 function assertConsumerRequirementsUnchanged(consumer, expected) {
   const requirements = path.join(consumer, 'requirements.txt');
   if (expected === undefined) {
@@ -42,7 +39,6 @@ function assertConsumerRequirementsUnchanged(consumer, expected) {
   }
   assert.strictEqual(fs.readFileSync(requirements, 'utf8'), expected, 'setup must not mutate consumer requirements.txt');
 }
-
 function installIntoCleanConsumer(helpersPath, sourceRoot, runtimePaths) {
   const { installLocal } = require(helpersPath);
   withConsumerProject((consumer) => {
@@ -51,7 +47,6 @@ function installIntoCleanConsumer(helpersPath, sourceRoot, runtimePaths) {
     assertConsumerRequirementsUnchanged(consumer);
   });
 }
-
 function preserveProjectOwnedRuntimeFile() {
   const { installLocal } = require(path.join(ROOT, 'scripts', 'lib', 'install-helpers.js'));
   withConsumerProject((consumer) => {
@@ -65,7 +60,39 @@ function preserveProjectOwnedRuntimeFile() {
     assertConsumerRequirementsUnchanged(consumer, 'project-owned requirements\n');
   });
 }
-
+function assertFinalDestinationSkipped(result, type) {
+  assert.ok(result.skipped.includes('scripts/bp-timing.sh'), `existing final ${type} must be reported as skipped`);
+  assert.ok(result.skippedDetails.includes(`scripts/bp-timing.sh (${type}, unchanged)`));
+}
+function preserveExistingFinalDirectory() {
+  withConsumerProject((consumer) => {
+    const destination = path.join(consumer, 'scripts', 'bp-timing.sh');
+    const marker = path.join(destination, 'project-owned');
+    fs.mkdirSync(destination, { recursive: true });
+    fs.writeFileSync(marker, 'directory content');
+    const result = installConsumerRuntime(ROOT, consumer);
+    assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'directory content', 'existing final directory must remain unchanged');
+    assertFinalDestinationSkipped(result, 'directory');
+  });
+}
+function preserveFollowingFinalSymlink() {
+  withConsumerProject((consumer) => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-runtime-outside-'));
+    const destination = path.join(consumer, 'scripts', 'bp-timing.sh');
+    const target = path.join(outside, 'project-owned.sh');
+    try {
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.writeFileSync(target, 'target content');
+      fs.symlinkSync(target, destination, 'file');
+      const result = installConsumerRuntime(ROOT, consumer);
+      assert.ok(fs.lstatSync(destination).isSymbolicLink(), 'following final symlink must remain unchanged');
+      assert.strictEqual(fs.readFileSync(target, 'utf8'), 'target content', 'following final symlink target must remain unchanged');
+      assertFinalDestinationSkipped(result, 'symbolic link');
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+}
 function rejectDanglingFinalSymlinkEscape() {
   withConsumerProject((consumer) => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-runtime-outside-'));
@@ -83,7 +110,6 @@ function rejectDanglingFinalSymlinkEscape() {
     }
   });
 }
-
 function rejectPackageSourceSymlink() {
   const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-runtime-package-'));
   try {
@@ -105,22 +131,31 @@ function rejectPackageSourceSymlink() {
     fs.rmSync(packageRoot, { recursive: true, force: true });
   }
 }
-
-function rejectFollowingParentSymlinkEscape() {
+function rejectDanglingParentSymlinkEscape() {
   withConsumerProject((consumer) => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-runtime-outside-'));
+    const outside = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-runtime-outside-')), 'runtime');
     const scripts = path.join(consumer, 'scripts');
-    try {
-      fs.symlinkSync(outside, scripts, 'dir');
-      assert.throws(
-        () => installConsumerRuntime(ROOT, consumer),
-        /scripts.*symbolic link.*Replace the symlink with a real directory/i,
-        'a following parent symlink must fail before runtime files are copied'
-      );
-      assert.deepStrictEqual(fs.readdirSync(outside), [], 'preflight failure must not copy any runtime file outside the consumer');
-    } finally {
-      fs.rmSync(outside, { recursive: true, force: true });
-    }
+    fs.symlinkSync(outside, scripts, 'dir');
+    assert.throws(
+      () => installConsumerRuntime(ROOT, consumer),
+      /scripts.*symbolic link.*Replace it with a real directory/i,
+      'a dangling parent symlink must fail before runtime files are copied'
+    );
+    assert.ok(!fs.existsSync(outside), 'preflight failure must not create the dangling parent symlink target');
+    fs.rmSync(path.dirname(outside), { recursive: true, force: true });
+  });
+}
+
+function rejectRegularFileParent() {
+  withConsumerProject((consumer) => {
+    const scripts = path.join(consumer, 'scripts');
+    fs.writeFileSync(scripts, 'project-owned file');
+    assert.throws(
+      () => installConsumerRuntime(ROOT, consumer),
+      /scripts.*regular file.*Replace it with a real directory/i,
+      'a regular-file parent must name its type and give type-neutral remediation'
+    );
+    assert.strictEqual(fs.readFileSync(scripts, 'utf8'), 'project-owned file', 'preflight failure must copy no runtime files');
   });
 }
 
@@ -251,9 +286,12 @@ assert.throws(
 );
 installIntoCleanConsumer(path.join(ROOT, 'scripts', 'lib', 'install-helpers.js'), ROOT, CONSUMER_RUNTIME_FILES);
 preserveProjectOwnedRuntimeFile();
+preserveExistingFinalDirectory();
+preserveFollowingFinalSymlink();
 rejectDanglingFinalSymlinkEscape();
 rejectPackageSourceSymlink();
-rejectFollowingParentSymlinkEscape();
+rejectDanglingParentSymlinkEscape();
+rejectRegularFileParent();
 assertPyYamlRemediationUsesResolvedInterpreter();
 assertBlindSpotsUsesConsumerRoot();
 assertSetupOrchestrationCounts();

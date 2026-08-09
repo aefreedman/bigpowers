@@ -103,7 +103,7 @@ function assertRealExistingParents(targetRoot, destination) {
     if (!stat) continue;
     if (stat.isSymbolicLink() || !stat.isDirectory()) {
       throw new Error(
-        `Consumer runtime parent ${current} is a ${nodeType(stat)}. Replace the symlink with a real directory inside ${targetRoot}.`
+        `Consumer runtime parent ${current} is a ${nodeType(stat)}. Replace it with a real directory inside ${targetRoot}.`
       );
     }
   }
