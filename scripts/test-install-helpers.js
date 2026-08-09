@@ -11,9 +11,26 @@ const { mkdtempSync, rmSync } = fs;
 
 const ROOT = path.resolve(__dirname, '..');
 const tmpHome = mkdtempSync(path.join(os.tmpdir(), 'bp-install-helpers-'));
-process.env.HOME = tmpHome;
 
-const { installGlobal, linkHook } = require('../scripts/lib/install-helpers.js');
+function withFallbackHomeDirectory(fallbackHome, run) {
+  const originalHomeDirectory = os.homedir;
+  os.homedir = () => fallbackHome;
+  try {
+    return run();
+  } finally {
+    os.homedir = originalHomeDirectory;
+  }
+}
+
+const { installGlobal, installLocal, linkDir, linkHook, uninstallTool } = require('../scripts/lib/install-helpers.js');
+
+function installIntoTemporaryHome(tool) {
+  return installGlobal(tool, ROOT, tmpHome);
+}
+
+function uninstallFromTemporaryHome(toolId) {
+  return uninstallTool(toolId, ROOT, tmpHome);
+}
 
 try {
   const hookSrc = path.join(ROOT, 'skills', 'guard-git', 'scripts', 'block-dangerous-git.sh');
@@ -27,7 +44,6 @@ try {
     /Hook source missing/
   );
 
-  const { linkDir, uninstallTool } = require('../scripts/lib/install-helpers.js');
   assert.throws(
     () => linkDir(path.join(tmpHome, 'missing-dir'), path.join(tmpHome, 'dst-dir')),
     /Link source missing/
@@ -37,11 +53,23 @@ try {
   assert.ok(/id:\s*'pi'/.test(setupSrc), 'bin/setup.js TOOLS must include pi');
   assert.ok(!/const ALL_ID/.test(setupSrc), 'dead ALL_ID constant must be removed');
 
-  installGlobal({ id: 'claude', name: 'Claude Code' }, ROOT);
+  const fallbackHome = mkdtempSync(path.join(os.tmpdir(), 'bp-install-helpers-fallback-'));
+  try {
+    withFallbackHomeDirectory(fallbackHome, () => installGlobal({ id: 'claude', name: 'Claude Code' }, ROOT, tmpHome));
 
+    const linked = path.join(tmpHome, '.claude', 'hooks', 'block-dangerous-git.sh');
+    assert.ok(fs.lstatSync(linked).isSymbolicLink(), 'explicit home directory must receive the Claude hook');
+    assert.strictEqual(fs.readlinkSync(linked), hookSrc, 'symlink must point at skills/guard-git path');
+    assert.ok(
+      !fs.existsSync(path.join(fallbackHome, '.claude', 'hooks', 'block-dangerous-git.sh')),
+      'explicit home directory must not fall back to os.homedir()'
+    );
+  } finally {
+    rmSync(fallbackHome, { recursive: true, force: true });
+  }
+
+  installIntoTemporaryHome({ id: 'claude', name: 'Claude Code' });
   const linked = path.join(tmpHome, '.claude', 'hooks', 'block-dangerous-git.sh');
-  assert.ok(fs.lstatSync(linked).isSymbolicLink(), 'block-dangerous-git.sh must be symlinked');
-  assert.strictEqual(fs.readlinkSync(linked), hookSrc, 'symlink must point at skills/guard-git path');
 
   const libLinked = path.join(tmpHome, '.claude', 'hooks', 'lib');
   const libSrc = path.join(ROOT, 'skills', 'guard-git', 'scripts', 'lib');
@@ -56,7 +84,7 @@ try {
   assert.ok(fs.lstatSync(rtkLinked).isSymbolicLink(), 'rtk-rewrite.sh must be symlinked');
   assert.strictEqual(fs.readlinkSync(rtkLinked), rtkSrc, 'rtk-rewrite symlink must point at scripts/hooks source');
 
-  installGlobal({ id: 'pi', name: 'pi' }, ROOT);
+  installIntoTemporaryHome({ id: 'pi', name: 'pi' });
   const piSkill = path.join(tmpHome, '.pi', 'agent', 'skills');
   assert.ok(fs.existsSync(piSkill), 'pi skills dir must exist after installGlobal');
   const sample = fs.readdirSync(piSkill).find((n) => {
@@ -72,7 +100,7 @@ try {
     'pi skill symlink must point into repo skills/'
   );
 
-  uninstallTool('pi', ROOT);
+  uninstallFromTemporaryHome('pi');
   assert.ok(
     !fs.existsSync(path.join(piSkill, sample)),
     'uninstallTool(pi) must remove repo-rooted skill symlinks'
@@ -80,25 +108,25 @@ try {
 
   const rulesSrc = path.join(ROOT, '.cursor', 'rules');
   assert.ok(fs.existsSync(rulesSrc), '.cursor/rules must exist (run sync-skills)');
-  installGlobal({ id: 'cursor', name: 'Cursor' }, ROOT);
+  installIntoTemporaryHome({ id: 'cursor', name: 'Cursor' });
   const rulesDst = path.join(tmpHome, '.cursor', 'rules');
   assert.ok(fs.lstatSync(rulesDst).isSymbolicLink(), 'cursor rules must be symlinked');
   assert.strictEqual(fs.readlinkSync(rulesDst), rulesSrc, 'cursor rules symlink must point at repo .cursor/rules');
-  uninstallTool('cursor', ROOT);
+  uninstallFromTemporaryHome('cursor');
   assert.ok(!fs.existsSync(rulesDst), 'uninstallTool(cursor) must remove rules symlink');
 
   // Regression: every tool the uninstall menu offers must have a real uninstall
   // path. Before this, qwen/codebuddy/cline/kilo/trae/windsurf/opencode/copilot
   // had install cases but no uninstall case — uninstall reported success while
   // leaving every symlink in place.
-  installGlobal({ id: 'qwen', name: 'Qwen Code' }, ROOT);
+  installIntoTemporaryHome({ id: 'qwen', name: 'Qwen Code' });
   const qwenSkills = path.join(tmpHome, '.qwen', 'skills');
   const qwenSample = fs.existsSync(qwenSkills)
     && fs.readdirSync(qwenSkills).find((n) => {
       try { return fs.lstatSync(path.join(qwenSkills, n)).isSymbolicLink(); } catch { return false; }
     });
   assert.ok(qwenSample, 'qwen install must create at least one skill symlink');
-  uninstallTool('qwen', ROOT);
+  uninstallFromTemporaryHome('qwen');
   assert.ok(
     !fs.existsSync(path.join(qwenSkills, qwenSample)),
     'uninstallTool(qwen) must remove repo-rooted skill symlinks'
@@ -106,10 +134,10 @@ try {
 
   // copilot writes AGENTS.md as a plain copy (not a symlink); uninstall must
   // still remove it via removeManagedFile.
-  installGlobal({ id: 'copilot', name: 'Copilot' }, ROOT);
+  installIntoTemporaryHome({ id: 'copilot', name: 'Copilot' });
   const copilotAgents = path.join(tmpHome, '.copilot', 'AGENTS.md');
   const copilotHadAgents = fs.existsSync(copilotAgents);
-  uninstallTool('copilot', ROOT);
+  uninstallFromTemporaryHome('copilot');
   if (copilotHadAgents) {
     assert.ok(!fs.existsSync(copilotAgents), 'uninstallTool(copilot) must remove copied AGENTS.md');
   }
@@ -129,7 +157,6 @@ try {
   // round-trips for tools spanning each install shape: skill-symlink dir
   // (pi, claude), single linked dir (cursor, gemini), and a linked file
   // (codex AGENTS.md).
-  const { installLocal } = require('../scripts/lib/install-helpers.js');
   const savedCwd = process.cwd();
   const tmpCwd = mkdtempSync(path.join(os.tmpdir(), 'bp-install-helpers-local-'));
   try {
@@ -141,7 +168,7 @@ try {
       try { return fs.lstatSync(path.join(localPiSkills, n)).isSymbolicLink(); } catch { return false; }
     });
     assert.ok(localPiSample, 'local pi install must create at least one skill symlink');
-    uninstallTool('pi', ROOT);
+    uninstallFromTemporaryHome('pi');
     assert.ok(
       !fs.existsSync(path.join(localPiSkills, localPiSample)),
       'uninstallTool(pi) must also remove LOCAL (cwd) skill symlinks, not just global'
@@ -153,7 +180,7 @@ try {
       try { return fs.lstatSync(path.join(localClaudeSkills, n)).isSymbolicLink(); } catch { return false; }
     });
     assert.ok(localClaudeSample, 'local claude install must create at least one skill symlink');
-    uninstallTool('claude', ROOT);
+    uninstallFromTemporaryHome('claude');
     assert.ok(
       !fs.existsSync(path.join(localClaudeSkills, localClaudeSample)),
       'uninstallTool(claude) must also remove LOCAL (cwd) skill symlinks, not just global'
@@ -162,19 +189,19 @@ try {
     installLocal({ id: 'cursor', name: 'Cursor' }, ROOT);
     const localCursorRules = path.join(tmpCwd, '.cursor', 'rules');
     assert.ok(fs.lstatSync(localCursorRules).isSymbolicLink(), 'local cursor install must symlink .cursor/rules');
-    uninstallTool('cursor', ROOT);
+    uninstallFromTemporaryHome('cursor');
     assert.ok(!fs.existsSync(localCursorRules), 'uninstallTool(cursor) must remove LOCAL .cursor/rules symlink');
 
     installLocal({ id: 'gemini', name: 'Gemini' }, ROOT);
     const localGeminiExt = path.join(tmpCwd, '.gemini', 'extensions', 'bigpowers');
     assert.ok(fs.lstatSync(localGeminiExt).isSymbolicLink(), 'local gemini install must symlink extensions/bigpowers');
-    uninstallTool('gemini', ROOT);
+    uninstallFromTemporaryHome('gemini');
     assert.ok(!fs.existsSync(localGeminiExt), 'uninstallTool(gemini) must remove LOCAL extensions/bigpowers symlink');
 
     installLocal({ id: 'codex', name: 'Codex' }, ROOT);
     const localCodexAgents = path.join(tmpCwd, '.codex', 'AGENTS.md');
     assert.ok(fs.lstatSync(localCodexAgents).isSymbolicLink(), 'local codex install must symlink AGENTS.md');
-    uninstallTool('codex', ROOT);
+    uninstallFromTemporaryHome('codex');
     assert.ok(!fs.existsSync(localCodexAgents), 'uninstallTool(codex) must remove LOCAL AGENTS.md symlink');
   } finally {
     process.chdir(savedCwd);
