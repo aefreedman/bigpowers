@@ -1,0 +1,71 @@
+verification_id: BUG-2026-08-09T215953
+bug: BUG-2026-08-09T215953-project-runtime-scripts-missing
+linked_bug: BUG-2026-08-10-install-helpers-home-env-windows
+verified_at: "2026-08-10T00:55:00Z"
+verifier: verify-work
+risk: P1
+head_commit: 5fbcd333f4ba3e2d1bcaaf8813fe83925a5a8c59
+pull_request: https://github.com/aefreedman/bigpowers/pull/1
+phases:
+  branch:
+    passed: true
+    branch: fix/project-runtime-script-install
+  build:
+    passed: true
+    note: JavaScript and shell project; package build is not applicable.
+  syntax:
+    passed: true
+    commands:
+      - node --check on all changed JavaScript files
+      - bash -n on all changed shell files
+  tests:
+    passed: true
+    commands:
+      - node scripts/test-install-runtime.js
+      - node scripts/test-install-helpers.js
+      - bash scripts/test-install-helpers.sh
+    note: Clean-consumer, packed-artifact, path-safety, orchestration, and Windows home-isolation scenarios passed.
+  terminal_verdict:
+    command: node scripts/test-install-runtime.js
+    exit_code: 0
+    output: "test-install-runtime: ALL PASS"
+    captured_at: "2026-08-10T00:16:00Z"
+  security:
+    passed: true
+    report: specs/security/REVIEW.md
+    high_confidence_findings: 0
+  blind_spots:
+    passed: true
+    command: bash scripts/check-blind-spots.sh
+    high_findings: 0
+    note: Existing repository-wide double-tag findings were MEDIUM only.
+  completeness:
+    passed: true
+    command: bash scripts/lib/completeness-critic.sh
+    blockers: 0
+    warnings: 1
+    note: active_story is null because this delivery fixes canonical bug records rather than an epic story.
+  ci:
+    passed: true
+    workflow: https://github.com/aefreedman/bigpowers/actions/runs/31345437437
+    distribution_workflow: https://github.com/aefreedman/bigpowers/actions/runs/31345437409
+    checks:
+      verification-gates: pass
+      story-verify: pass
+      skill-verify: pass
+      sync: pass
+  manual:
+    passed: true
+    steps:
+      - action: Install from a packed package into a clean temporary consumer project.
+        expected: Curated runtime files are copied once and executable.
+        actual: Packed-artifact round-trip passed.
+      - action: Install when consumer-owned final nodes and unsafe parent nodes exist.
+        expected: Existing nodes remain unchanged and unsafe parents fail before any copy.
+        actual: Missing-only and zero-partial-copy scenarios passed.
+      - action: Run global installer-helper tests with an injected temporary home on Windows.
+        expected: No path resolves through USERPROFILE outside the temporary home.
+        actual: Node and shell entry points passed.
+  gaps:
+    closed: true
+    count: 0
