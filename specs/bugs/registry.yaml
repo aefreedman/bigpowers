@@ -510,3 +510,13 @@ bugs:
     scope: installer-test
     title: "Windows install-helpers test uses HOME but installer resolves USERPROFILE"
     file: bugs/BUG-2026-08-10-install-helpers-home-env-windows.md
+  - id: BUG-2026-08-11-python-runtime-resolution
+    status: fixed
+    severity: high
+    scope: consumer-runtime
+    title: "Installed consumer runtime rejects Windows and python-only Python 3 environments"
+    file: bugs/BUG-2026-08-11-python-runtime-resolution.md
+    files_changed: "scripts/lib/python-env.sh, scripts/bp-timing.sh, scripts/validate-specs-yaml.sh, scripts/check-blind-spots.sh, scripts/trace-stories.sh, scripts/record-cycle-time.sh, scripts/test-install-runtime.js, scripts/test-python-env-resolution.js"
+    approach: "Resolve project POSIX and Windows virtualenvs, then PATH python3 and validated PATH python; retain one quoted executable path"
+    risk_level: "medium"
+    commit_message: "fix(consumer-runtime): resolve portable Python 3 interpreters"
