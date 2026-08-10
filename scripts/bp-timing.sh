@@ -22,7 +22,7 @@ SKILL="$2"
 case "$ACTION" in
   start)
     STAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-    $PYTHON -c "
+    "$PYTHON" -c "
 import yaml, sys
 try:
     with open('$STATE_YAML') as f:
@@ -43,7 +43,7 @@ with open('$STATE_YAML', 'w') as f:
 
   end)
     STAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-    $PYTHON -c "
+    "$PYTHON" -c "
 import yaml
 from datetime import datetime
 

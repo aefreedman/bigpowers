@@ -1,12 +1,15 @@
 active_flow: fix_bug
 active_epic: 'null'
 active_story: null
-bug_id: BUG-2026-08-09T215953
+bug_id: BUG-2026-08-11-python-runtime-resolution
 bigpowers_version: 2.87.5
-bug_cycle: null
+bug_cycle:
+  current_step: 5
+  completed_steps: [1, 2, 3, 4]
+  context: 'BUG-2026-08-11-python-runtime-resolution is fixed and focused validation passed. RED a2b09b0c failed in isolation at the missing Windows virtualenv resolution; GREEN 5b752d2e adds Windows, validated PATH python, absolute-path selection, and quoted consumer call sites.'
 handoff:
   next_skill: release-branch
-  context: 'BUG-2026-08-09T215953 and linked Windows home-isolation bug verified: PR #1 has green Golden, story, skill, and sync checks; dual review scored 96/100 PASS; security review passed with no reportable findings. Traceability is WAIVED because this canonical bug delivery has no active epic story.'
+  context: 'BUG-2026-08-11-python-runtime-resolution is ready for human-controlled release decision. Do not push or open a PR in this delegated task.'
   epic: null
 epic_cycle: null
 metrics:
