@@ -20,15 +20,6 @@ function isInstalled() {
   }
 }
 
-function run(cmd, cwd = ROOT) {
-  try {
-    execSync(cmd, { cwd, stdio: 'inherit' });
-  } catch (e) {
-    console.error(`\n❌ Failed: ${cmd}`);
-    process.exit(1);
-  }
-}
-
 // True when this copy runs from the global npm install (not a git clone or npx temp dir).
 function isGlobalInstall() {
   try {
@@ -66,42 +57,45 @@ function latestPublishedVersion() {
   }
 }
 
-const cmd = process.argv[2];
-
-if (cmd === 'setup' || cmd === 'install') {
-  // Delegate to interactive installer
-  const setupScript = path.join(ROOT, 'bin', 'setup.js');
-  require(setupScript);
-  return;
+function runSetup(loadSetup = require) {
+  const setup = loadSetup(path.join(ROOT, 'bin', 'setup.js'));
+  return setup.main();
 }
 
-if (cmd === 'update') {
-  // Pull the newest release first (global installs), then re-sync + refresh symlinks.
-  selfUpdateGlobalPackage();
-  const setupScript = path.join(ROOT, 'bin', 'setup.js');
-  require(setupScript);
-  return;
-}
-
-if (cmd === 'status') {
-  if (isInstalled()) {
-    const count = fs.readdirSync(path.join(os.homedir(), '.claude', 'skills'))
-      .filter(d => fs.lstatSync(path.join(os.homedir(), '.claude', 'skills', d)).isSymbolicLink())
-      .length;
-    console.log(`bigpowers v${pkg.version} — ${count} skills installed`);
-    const latest = latestPublishedVersion();
-    if (latest && latest !== pkg.version) {
-      console.log(`\n⬆️  A newer release is available: v${latest} (you have v${pkg.version}).`);
-      console.log('   Upgrade: npm install -g bigpowers@latest && bigpowers update');
-    }
-  } else {
-    console.log('bigpowers not installed. Run: bigpowers setup');
+function main(
+  cmd = process.argv[2],
+  { runSetupCommand = runSetup, updateGlobalPackage = selfUpdateGlobalPackage } = {}
+) {
+  if (cmd === 'setup' || cmd === 'install') {
+    runSetupCommand();
+    return;
   }
-  process.exit(0);
-}
 
-if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
-  console.log(`
+  if (cmd === 'update') {
+    updateGlobalPackage();
+    runSetupCommand();
+    return;
+  }
+
+  if (cmd === 'status') {
+    if (isInstalled()) {
+      const count = fs.readdirSync(path.join(os.homedir(), '.claude', 'skills'))
+        .filter(d => fs.lstatSync(path.join(os.homedir(), '.claude', 'skills', d)).isSymbolicLink())
+        .length;
+      console.log(`bigpowers v${pkg.version} — ${count} skills installed`);
+      const latest = latestPublishedVersion();
+      if (latest && latest !== pkg.version) {
+        console.log(`\n⬆️  A newer release is available: v${latest} (you have v${pkg.version}).`);
+        console.log('   Upgrade: npm install -g bigpowers@latest && bigpowers update');
+      }
+    } else {
+      console.log('bigpowers not installed. Run: bigpowers setup');
+    }
+    process.exit(0);
+  }
+
+  if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
+    console.log(`
 bigpowers — agent skills for spec-driven, test-first development
 
 Commands:
@@ -110,15 +104,19 @@ Commands:
   bigpowers status   Show installed version and skill count (warns if a newer release exists)
   bigpowers help     This message
 `);
-  process.exit(0);
+    process.exit(0);
+  }
+
+  if (isInstalled()) {
+    console.log(`bigpowers v${pkg.version} — already installed.`);
+    console.log('Commands: bigpowers {setup|update|status|help}');
+  } else {
+    console.log(`🚀 bigpowers v${pkg.version} — skills not yet installed.`);
+    console.log('   Run: bigpowers setup');
+    process.exit(1);
+  }
 }
 
-// Default: check state and guide
-if (isInstalled()) {
-  console.log(`bigpowers v${pkg.version} — already installed.`);
-  console.log('Commands: bigpowers {setup|update|status|help}');
-} else {
-  console.log(`🚀 bigpowers v${pkg.version} — skills not yet installed.`);
-  console.log('   Run: bigpowers setup');
-  process.exit(1);
-}
+if (require.main === module) main();
+
+module.exports = { main, runSetup };

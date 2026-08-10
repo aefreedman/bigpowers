@@ -1,14 +1,12 @@
-active_flow: null
+active_flow: fix_bug
 active_epic: 'null'
 active_story: null
-bug_id: null
+bug_id: BUG-2026-08-09T215953
 bigpowers_version: 2.87.5
 bug_cycle: null
 handoff:
-  next_skill: 'null'
-  context: 'BUG-2026-08-07-gemini-hooks-missing-npm-package RESOLVED — merged as ae174aae (PR #111); fix
-    ships in next release (2.87.5). .npmignore no longer strips .gemini/.cursor; tarball carries Gemini
-    hooks; regression check in test-install-helpers.js.'
+  next_skill: release-branch
+  context: 'BUG-2026-08-09T215953 and linked Windows home-isolation bug verified: PR #1 has green Golden, story, skill, and sync checks; dual review scored 96/100 PASS; security review passed with no reportable findings. Traceability is WAIVED because this canonical bug delivery has no active epic story.'
   epic: null
 epic_cycle: null
 metrics:
@@ -21,9 +19,9 @@ metrics:
       avg_seconds: 0
       _start: '2026-07-26T19:03:50Z'
     verify-work:
-      calls: 1
-      total_seconds: 1052.0
-      avg_seconds: 1052.0
+      calls: 2
+      total_seconds: 2285.0
+      avg_seconds: 1142.5
     release-branch:
       calls: 0
       total_seconds: 0
@@ -36,4 +34,4 @@ release:
   last_tag: v2.87.2
   last_publish: '2026-08-05T16:28:27Z'
 git:
-  branch: main
+  branch: fix/project-runtime-script-install
