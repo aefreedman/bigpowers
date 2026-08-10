@@ -1,6 +1,6 @@
 ---
 bug_id: BUG-2026-08-10-consumer-runtime-trace-closure
-status: investigated
+status: fixed
 severity: medium
 scope: installer
 security_impact: LOW
@@ -8,6 +8,9 @@ risk_level: medium
 title: "Consumer runtime omits traceability closure required by completeness critic"
 reported_at: 2026-08-10T12:52:33Z
 related_bug: BUG-2026-08-09T215953
+files_changed: "scripts/lib/consumer-runtime.js, scripts/trace-stories.sh, scripts/test-install-runtime-contracts.js"
+approach: "Add trace wrapper plus Python engine to the curated closure; calculate trace root from the wrapper location; assert critic-prerequisite closure in runtime contracts"
+commit_message: "fix(installer): install trace runtime closure"
 ---
 
 # Consumer runtime omits traceability closure required by completeness critic
@@ -54,14 +57,18 @@ The package installer copies exactly the manifest closure, so omitted trace file
 
 ## Acceptance Criteria
 
-- [ ] A clean consumer install contains `scripts/trace-stories.sh` and `scripts/lib/trace-stories.py`.
-- [ ] The installed trace command resolves the consumer project root, not `<consumer>/scripts`.
-- [ ] The packed artifact contains and installs the trace closure.
-- [ ] Every prerequisite command named by completeness-critic is installed by the manifest.
-- [ ] Existing package-repository behavior, missing-only safety, and consumer `requirements.txt` non-mutation remain unchanged.
-- [ ] No new dependency is added.
-- [ ] Focused runtime and trace tests, syntax checks, artifact check, and diff whitespace check pass.
+- [x] A clean consumer install contains `scripts/trace-stories.sh` and `scripts/lib/trace-stories.py`.
+- [x] The installed trace command resolves the consumer project root, not `<consumer>/scripts`.
+- [x] The packed artifact contains and installs the trace closure.
+- [x] Every prerequisite command named by completeness-critic is installed by the manifest.
+- [x] Existing package-repository behavior, missing-only safety, and consumer `requirements.txt` non-mutation remain unchanged.
+- [x] No new dependency is added.
+- [x] Focused runtime and trace tests, syntax checks, artifact check, and diff whitespace check pass.
 
 ## Resolution
 
-Pending RED/GREEN implementation.
+Fixed 2026-08-10.
+
+- **RED:** signed commit `9f75c7e9` adds the runtime contract. In isolation, `node scripts/test-install-runtime.js` exits 1 with `AssertionError [ERR_ASSERTION]: local setup must install scripts/trace-stories.sh`.
+- **GREEN:** signed commit `1ad96866` adds `scripts/trace-stories.sh` with `scripts/lib/python-env.sh` and `scripts/lib/trace-stories.py` to the curated manifest. The wrapper now calculates `REPO_ROOT` from its installed `scripts/` location and no longer sources `skill-common.sh`.
+- **Evidence:** `node scripts/test-install-runtime.js` passes clean-install, installed-root, completeness-critic prerequisite, and npm packed-artifact contracts. `TDD_VERIFY_CMD='node scripts/test-install-runtime.js' bash scripts/verify-tdd-red-commit.sh` confirms the previous commit fails in isolation for the intended missing-wrapper assertion. `bash scripts/test-trace-strict.sh` passes when the available Python interpreter is exposed as a temporary `python3` alias; the host PATH otherwise has `python` but no `python3`.

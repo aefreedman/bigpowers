@@ -494,6 +494,16 @@ bugs:
     scope: installer
     title: "Local setup omits project runtime scripts"
     file: bugs/BUG-2026-08-09T215953-project-runtime-scripts-missing.md
+  - id: BUG-2026-08-10-consumer-runtime-trace-closure
+    status: fixed
+    severity: medium
+    scope: installer
+    title: "Consumer runtime omits traceability closure required by completeness critic"
+    file: bugs/BUG-2026-08-10-consumer-runtime-trace-closure.md
+    files_changed: "scripts/lib/consumer-runtime.js, scripts/trace-stories.sh, scripts/test-install-runtime-contracts.js"
+    approach: "Add trace wrapper plus Python engine to the curated closure; calculate trace root from the wrapper location; assert critic-prerequisite closure in runtime contracts"
+    risk_level: "medium"
+    commit_message: "fix(installer): install trace runtime closure"
   - id: BUG-2026-08-10-install-helpers-home-env-windows
     status: fixed
     severity: medium
