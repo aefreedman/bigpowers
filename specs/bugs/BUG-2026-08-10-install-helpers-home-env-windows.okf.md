@@ -7,7 +7,7 @@ title: "Windows install-helpers test uses HOME but installer resolves USERPROFIL
 category: bug
 tier: extended
 severity: medium
-status: open
+status: fixed
 generator: scripts/sync-bugs-registry.sh
 references:
     - specs/bugs/BUG-2026-08-10-install-helpers-home-env-windows.md
@@ -15,7 +15,7 @@ references:
 
 # Windows install-helpers test uses HOME but installer resolves USERPROFILE
 
-**Bug:** BUG-2026-08-10-install-helpers-home-env-windows | **Severity:** medium | **Status:** open | **Scope:** installer-test
+**Bug:** BUG-2026-08-10-install-helpers-home-env-windows | **Severity:** medium | **Status:** fixed | **Scope:** installer-test
 **Tier:** extended
 
 See `specs/bugs/BUG-2026-08-10-install-helpers-home-env-windows.md` for full investigation and fix details.

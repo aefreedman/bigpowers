@@ -1,6 +1,6 @@
 ---
 bug_id: BUG-2026-08-10-install-helpers-home-env-windows
-status: open
+status: fixed
 severity: medium
 scope: installer-test
 security_impact: NONE
@@ -43,3 +43,11 @@ NONE. This is an isolated test-environment path-resolution mismatch; it does not
 1. **RED:** Add a Windows-safe regression assertion that runs `installGlobal()` against an injected temporary home resolver and demonstrates the current mismatch.
 2. **GREEN:** Inject or centrally resolve the installer home directory consistently for production and tests, without changing install destinations for normal users.
 3. **VERIFY:** Run `node scripts/test-install-helpers.js` on Windows and the existing installer gates on Linux.
+
+## Fix and verification
+
+`installGlobal()`, `uninstallTool()`, and `detectExistingInstall()` now accept an optional resolved home directory and otherwise retain `os.homedir()` as their default. The regression test injects a temporary home while a distinct fake `os.homedir()` fallback is active, so it proves that no global environment variable or real user profile is used.
+
+- RED: `190d0526` fails against its unchanged parent implementation with `ENOENT` for the injected temporary `.claude/hooks/block-dangerous-git.sh` path.
+- GREEN: `002975bb` resolves the explicit home directory before all global installer operations.
+- Windows verification: `node scripts/test-install-helpers.js` and `bash scripts/test-install-helpers.sh` pass.
