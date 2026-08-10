@@ -50,5 +50,5 @@ if [[ ! -f "$EXEC_STATUS" ]]; then
   exit 1
 fi
 
-exec $PYTHON "$(dirname "${BASH_SOURCE[0]}")/lib/blind-spots.py" \
+exec "$PYTHON" "$(dirname "${BASH_SOURCE[0]}")/lib/blind-spots.py" \
   "$REPO_ROOT" "$BLIND_SPOTS_JSON" "$EXEC_STATUS" "$MATRIX_JSON" "$VERIFICATIONS_DIR" "$EPICS_DIR"

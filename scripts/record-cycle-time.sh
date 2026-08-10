@@ -256,7 +256,7 @@ cmd_append() {
     local bph
     bph="$(awk -v b="$bcps" -v e="$eff" 'BEGIN{if(e>0)printf "%.1f", b/e; else print "0.0"}')"
 
-    $PYTHON -c "
+    "$PYTHON" -c "
 import sys
 sys.path.insert(0, '$ROOT/scripts/lib')
 import yaml

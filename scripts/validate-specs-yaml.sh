@@ -19,7 +19,7 @@ SPECS="${1:-$REPO_ROOT/specs}"
 err=0
 
 # ── Phase 1: real parse pass — every specs/**/*.yaml must be valid YAML ──────
-parse_report="$($PYTHON -c "
+parse_report="$("$PYTHON" -c "
 import sys, glob, os
 import yaml
 
@@ -62,7 +62,7 @@ need_key() {
     err=1
     return
   fi
-  if ! $PYTHON -c "
+  if ! "$PYTHON" -c "
 import sys, yaml
 d = yaml.safe_load(open(sys.argv[1])) or {}
 sys.exit(0 if ($py_check) else 1)
@@ -80,7 +80,7 @@ need_key "$SPECS/execution-status.yaml" "isinstance(d.get('development_status'),
 
 # ── Phase 3: every epic's `file` reference must exist, read from the parsed object ──
 if [[ -f "$SPECS/release-plan.yaml" ]]; then
-  missing_files="$($PYTHON -c "
+  missing_files="$("$PYTHON" -c "
 import sys, os, yaml
 specs = sys.argv[1]
 d = yaml.safe_load(open(os.path.join(specs, 'release-plan.yaml'))) or {}
