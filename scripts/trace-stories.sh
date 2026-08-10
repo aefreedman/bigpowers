@@ -18,7 +18,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/python-env.sh"
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib/skill-common.sh"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 MODE=""
 STRICT=0
@@ -53,7 +53,6 @@ USAGE
   esac
 done
 
-resolve_repo_root
 MATRIX_JSON="$REPO_ROOT/specs/traceability-matrix.json"
 TRACE_MD="$REPO_ROOT/specs/TRACEABILITY_LATEST.md"
 RELEASE_PLAN="$REPO_ROOT/specs/release-plan.yaml"

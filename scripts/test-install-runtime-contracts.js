@@ -6,6 +6,7 @@ const {
   ROOT,
   CONSUMER_RUNTIME_FILES,
   assert,
+  assertRuntimeFiles,
   assertConsumerRequirementsUnchanged,
   fs,
   installConsumerRuntime,
@@ -14,6 +15,57 @@ const {
   path,
   withConsumerProject,
 } = require('./test-install-runtime-support');
+
+const TRACE_RUNTIME_FILES = Object.freeze(['scripts/trace-stories.sh', 'scripts/lib/trace-stories.py']);
+
+function writeTraceFixture(consumer) {
+  fs.mkdirSync(path.join(consumer, 'specs', 'epics', 'e99-trace-fixture'), { recursive: true });
+  fs.writeFileSync(
+    path.join(consumer, 'specs', 'release-plan.yaml'),
+    'epics:\n  - id: e99\n    title: Trace Fixture\n    wsjf: 1\n    capsule_dir: epics/e99-trace-fixture\n'
+  );
+  fs.writeFileSync(path.join(consumer, 'specs', 'execution-status.yaml'), 'development_status:\n  e99s01: done\n');
+  fs.writeFileSync(path.join(consumer, 'specs', 'epics', 'e99-trace-fixture', 'epic.yaml'), 'stories:\n  - id: e99s01\n    title: Trace Fixture Story\n');
+}
+
+function captureTraceInvocation(consumer) {
+  const invocation = path.join(consumer, 'trace-invocation.txt');
+  const interpreter = path.join(consumer, '.venv', 'bin', 'python3');
+  fs.mkdirSync(path.dirname(interpreter), { recursive: true });
+  fs.writeFileSync(interpreter, '#!/usr/bin/env bash\n[[ "$1" == "-c" ]] && exit 0\nprintf "%s\\n" "$@" > "$TRACE_INVOCATION"\n');
+  fs.chmodSync(interpreter, 0o755);
+  return invocation;
+}
+
+function assertTraceRuntimeIsInstalledAtConsumerRoot() {
+  withConsumerProject((consumer) => {
+    installConsumerRuntime(ROOT, consumer);
+    assertRuntimeFiles(consumer, ROOT, TRACE_RUNTIME_FILES);
+    writeTraceFixture(consumer);
+    const invocation = captureTraceInvocation(consumer);
+    const expectedRoot = execFileSync('bash', ['-c', 'pwd'], { cwd: consumer, encoding: 'utf8' }).trim();
+    execFileSync('bash', [path.join(consumer, 'scripts', 'trace-stories.sh'), '--json'], {
+      cwd: consumer,
+      env: { ...process.env, TRACE_INVOCATION: invocation },
+      stdio: 'pipe',
+    });
+    const argumentsPassed = fs.readFileSync(invocation, 'utf8').trim().split(/\r?\n/);
+    assert.strictEqual(argumentsPassed[1], expectedRoot, 'trace wrapper must pass the consumer root to its engine');
+    assert.notStrictEqual(argumentsPassed[1], `${expectedRoot}/scripts`, 'trace wrapper must not resolve <consumer>/scripts as its root');
+    assert.strictEqual(argumentsPassed[2], `${expectedRoot}/specs/traceability-matrix.json`);
+    assertConsumerRequirementsUnchanged(consumer);
+  });
+}
+
+function assertCompletenessCriticPrerequisitesAreInstalled() {
+  const critic = fs.readFileSync(path.join(ROOT, 'scripts', 'lib', 'completeness-critic.sh'), 'utf8');
+  const commands = [...critic.matchAll(/run ([a-z0-9-]+\.sh)(?=\s|["']|$)/g)].map((match) => match[1]).sort();
+  const manifestEntries = new Set(require(path.join(ROOT, 'scripts', 'lib', 'consumer-runtime.js')).CONSUMER_RUNTIME_MANIFEST.map(({ entry }) => entry));
+  assert.deepStrictEqual(commands, ['check-blind-spots.sh', 'trace-stories.sh'], 'fixture must enumerate every completeness-critic prerequisite command');
+  for (const command of commands) {
+    assert.ok(manifestEntries.has(`scripts/${command}`), `consumer runtime manifest must install completeness-critic prerequisite ${command}`);
+  }
+}
 
 function assertPyYamlRemediationUsesResolvedInterpreter() {
   withConsumerProject((consumer) => {
@@ -125,6 +177,9 @@ function installFromPackedArtifact() {
     const packageRoot = path.join(packDir, 'package');
     const packagedRuntime = require(path.join(packageRoot, 'scripts', 'lib', 'consumer-runtime.js'));
     assert.deepStrictEqual(packagedRuntime.CONSUMER_RUNTIME_FILES, CONSUMER_RUNTIME_FILES);
+    for (const runtimePath of TRACE_RUNTIME_FILES) {
+      assert.ok(fs.existsSync(path.join(packageRoot, runtimePath)), `npm artifact must contain ${runtimePath}`);
+    }
     assert.strictEqual(typeof require(path.join(packageRoot, 'scripts', 'lib', 'setup-orchestration.js')).orchestrateToolInstalls, 'function');
     installIntoCleanConsumer(
       path.join(packageRoot, 'scripts', 'lib', 'install-helpers.js'),
@@ -137,6 +192,8 @@ function installFromPackedArtifact() {
 }
 
 function runRuntimeContractCases() {
+  assertTraceRuntimeIsInstalledAtConsumerRoot();
+  assertCompletenessCriticPrerequisitesAreInstalled();
   assertPyYamlRemediationUsesResolvedInterpreter();
   assertBlindSpotsUsesConsumerRoot();
   assertSetupOrchestrationCounts();

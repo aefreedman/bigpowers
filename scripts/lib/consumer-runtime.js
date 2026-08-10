@@ -11,6 +11,10 @@ const CONSUMER_RUNTIME_MANIFEST = Object.freeze([
     entry: 'scripts/check-blind-spots.sh',
     dependencies: ['scripts/lib/python-env.sh', 'scripts/lib/blind-spots.py'],
   },
+  {
+    entry: 'scripts/trace-stories.sh',
+    dependencies: ['scripts/lib/python-env.sh', 'scripts/lib/trace-stories.py'],
+  },
   { entry: 'scripts/lib/completeness-critic.sh', dependencies: [] },
   { entry: 'scripts/wait-for-ci.sh', dependencies: [] },
   {
